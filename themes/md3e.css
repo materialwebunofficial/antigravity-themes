@@ -245,27 +245,37 @@
 }
 
 
-/* 10 — Layout: navigation on surface-container, an inset surface body ----- */
+/* 10 — Layout: navigation on surface-container, seamless surface body ----- */
+:root[data-agy-theme="md3e"] [data-testid="title-menu-bar"],
+:root[data-agy-theme="md3e"] .agy-shell > div:first-child,
+:root[data-agy-theme="md3e"] body,
+:root[data-agy-theme="md3e"] .agy-shell,
+:root[data-agy-theme="md3e"] .agy-inset-shell {
+  background: var(--md-sys-color-surface) !important;
+  border-bottom: none !important;
+  box-shadow: none !important;
+}
+
 :root[data-agy-theme="md3e"] .group\/pane,
 :root[data-agy-theme="md3e"] .agy-sheet:not(:has(.group\/pane)) .browser-hole-opaque,
 :root[data-agy-theme="md3e"] [data-active-tab-id] + .flex-grow {
   --background: var(--md-sys-color-surface);
   --color-background: var(--md-sys-color-surface);
   background: var(--md-sys-color-surface);
-  border-radius: var(--md-sys-shape-corner-extra-large);
+  border-radius: 0 !important;
   overflow: hidden;
+  width: 100% !important;
+  height: 100% !important;
+  margin: 0 !important;
+  border: none !important;
+  box-shadow: none !important;
 }
-:root[data-agy-theme="md3e"] .group\/pane,
-:root[data-agy-theme="md3e"] .agy-sheet:not(:has(.group\/pane)) .browser-hole-opaque {
-  width: auto;
-  height: calc(100% - 12px);
-  margin: 0 12px 12px 8px;
+:root[data-agy-theme="md3e"] div.flex-1.min-h-0.flex.flex-col.mr-2.mb-2 {
+  margin: 0 !important;
 }
 :root[data-agy-theme="md3e"] .agy-sheet {
+  background: var(--md-sys-color-surface) !important;
   background-image: none !important;
-}
-:root[data-agy-theme="md3e"] [data-active-tab-id] + .flex-grow {
-  margin: 0 12px 12px 0;
 }
 :root[data-agy-theme="md3e"] [data-active-tab-id] {
   border-bottom-color: transparent;
@@ -297,9 +307,14 @@ webview[style*="opacity: 0.005"] {
 :root[data-agy-theme="md3e"] [data-testid="breadcrumb-segment"]:hover {
   background: var(--md-hover);
 }
-/* The text menu bar: styled with M3 pill items */
+/* The text menu bar folds into the app menu button (theme-host.js), which
+   reads and runs these menus: hidden, not removed. data-agy-appmenu is set
+   only once that button exists; until then the rules below style the bar. */
+:root[data-agy-theme="md3e"][data-agy-appmenu] [data-testid="title-menu-bar"] > * {
+  display: none !important;
+}
 :root[data-agy-theme="md3e"] [data-testid="title-menu-bar"] > * {
-  display: flex !important;
+  display: flex;
 }
 :root[data-agy-theme="md3e"] [data-testid="title-menu-bar-item"] {
   padding: 0 12px;
@@ -486,9 +501,14 @@ webview[style*="opacity: 0.005"] {
 }
 
 @container (max-width: 180px) {
-  :root[data-agy-theme="md3e"] [data-testid="conversation-row-sidebar"] .min-w-4,
-  :root[data-agy-theme="md3e"] [data-testid="conversation-row-sidebar"] [class*="min-w-4"],
-  :root[data-agy-theme="md3e"] [data-testid="conversation-row-sidebar"] > div:last-child {
+  :root[data-agy-theme="md3e"] [data-testid="conversation-row-sidebar"] {
+    display: none !important;
+  }
+  :root[data-agy-theme="md3e"] [data-testid="conversation-list-sidebar"] {
+    display: none !important;
+  }
+  :root[data-agy-theme="md3e"] [role="navigation"][aria-label="Sidebar"] .px-2,
+  :root[data-agy-theme="md3e"] [role="navigation"][aria-label="Sidebar"] .flex.flex-col.gap-px {
     display: none !important;
   }
 }
