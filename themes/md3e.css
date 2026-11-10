@@ -209,12 +209,16 @@
 
 /* P2 — Menus, Popovers & Overlays */
 :root[data-agy-theme="md3e"] body[data-agy-theme][data-newux-theme]:is(.dark, :not(.dark)) .agy-overlay[role="menu"] {
-  background: var(--md-sys-color-surface-container-low);
-  border-radius: 16px;
-  overflow: visible;
-  border: 0;
-  box-shadow: 0 4px 16px -2px rgb(0 0 0 / 0.5);
-  backdrop-filter: none;
+  background: var(--md-sys-color-surface-container-low) !important;
+  border-radius: 16px !important;
+  border: 0 !important;
+  box-shadow: 0 4px 16px -2px rgb(0 0 0 / 0.5) !important;
+  backdrop-filter: none !important;
+  padding: 4px !important;
+  max-height: min(75vh, calc(100vh - 60px)) !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  scrollbar-width: thin;
 }
 :root[data-agy-theme="md3e"] body[data-agy-theme][data-newux-theme]:is(.dark, :not(.dark)) .agy-overlay .agy-overlay-item {
   border-radius: 0;
@@ -1121,14 +1125,17 @@ webview[style*="opacity: 0.005"] {
    - group headers are label-large, 32px */
 :root[data-agy-theme="md3e"] [role="menu"] {
   --color-card: var(--md-sys-color-surface-container-low);   /* the app's in-menu fades */
-  padding: 0;
+  padding: 4px !important;
   gap: 0;
-  border: 0;
-  border-radius: 16px;
-  background: var(--md-sys-color-surface-container-low);
-  overflow: visible;
-  box-shadow: 0 4px 16px -2px rgb(0 0 0 / 0.5);
-  backdrop-filter: none;
+  border: 0 !important;
+  border-radius: 16px !important;
+  background: var(--md-sys-color-surface-container-low) !important;
+  max-height: min(75vh, calc(100vh - 60px)) !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  scrollbar-width: thin;
+  box-shadow: 0 4px 16px -2px rgb(0 0 0 / 0.5) !important;
+  backdrop-filter: none !important;
   filter: none;
   color: var(--md-sys-color-on-surface);
   font-family: var(--md-sys-typescale-font-family);
@@ -1188,39 +1195,46 @@ webview[style*="opacity: 0.005"] {
 }
 /* items */
 :root[data-agy-theme="md3e"] [role="menu"] :is([role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]) {
-  position: relative;
-  isolation: isolate;
-  min-height: 44px;
-  padding: 12px 16px;   /* 4px row inset + 12px item padding */
-  gap: 8px;
-  background: transparent;
-  color: var(--md-sys-color-on-surface);
-  font: var(--md-sys-typescale-label-large);
-  letter-spacing: var(--md-sys-typescale-label-large-tracking);
+  position: relative !important;
+  isolation: isolate !important;
+  min-height: 36px !important;
+  padding: 8px 12px !important;
+  gap: 8px !important;
+  background: transparent !important;
+  border-radius: 8px !important;
+  color: var(--md-sys-color-on-surface) !important;
+  font: var(--md-sys-typescale-label-large) !important;
+  letter-spacing: var(--md-sys-typescale-label-large-tracking) !important;
+}
+:root[data-agy-theme="md3e"] [role="menu"] :is([role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]):is([data-highlighted], :hover, :focus, :focus-visible) {
+  background: transparent !important;
 }
 :root[data-agy-theme="md3e"] [role="menu"] :is([role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"])::before {
-  content: "";
-  position: absolute;
-  inset: 0 4px;
-  z-index: -1;
-  border-radius: 4px;
-  transition: border-radius var(--md-fast), background-color var(--md-state);
+  content: "" !important;
+  position: absolute !important;
+  inset: 0 !important;
+  z-index: -1 !important;
+  border-radius: 8px !important;
+  transition: border-radius var(--md-fast), background-color var(--md-state) !important;
 }
 :root[data-agy-theme="md3e"] [role="menu"] :is([role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]):first-child::before,
 :root[data-agy-theme="md3e"] [role="menu"] :not([role^="menuitem"]) + :is([role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"])::before {
-  border-start-start-radius: 12px;
-  border-start-end-radius: 12px;
+  border-top-left-radius: 12px !important;
+  border-top-right-radius: 12px !important;
 }
 :root[data-agy-theme="md3e"] [role="menu"] :is([role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]):last-child::before,
 :root[data-agy-theme="md3e"] [role="menu"] :is([role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]):has(+ [role="separator"])::before {
-  border-end-start-radius: 12px;
-  border-end-end-radius: 12px;
+  border-bottom-left-radius: 12px !important;
+  border-bottom-right-radius: 12px !important;
+}
+:root[data-agy-theme="md3e"] [role="menu"] :is([role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]):only-child::before {
+  border-radius: 12px !important;
 }
 :root[data-agy-theme="md3e"] [role="menu"] :is([role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]):is([data-highlighted], :hover)::before {
-  background: color-mix(in srgb, currentColor 8%, transparent);
+  background: color-mix(in srgb, currentColor 8%, transparent) !important;
 }
 :root[data-agy-theme="md3e"] [role="menu"] :is([role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]):is(:focus-visible, :active)::before {
-  background: color-mix(in srgb, currentColor 10%, transparent);
+  background: color-mix(in srgb, currentColor 10%, transparent) !important;
 }
 :root[data-agy-theme="md3e"] [role="menu"] :is([role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"])[data-disabled] {
   opacity: 0.38;
