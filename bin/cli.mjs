@@ -148,16 +148,16 @@ async function installNative() {
   }
 
   const bundleCode = pageScript(ROOT);
-  const bundleDest = path.join(appDir, 'dist', 'theme-bundle.js');
-  writeFileSync(bundleDest, bundleCode, 'utf8');
-
   const preloadPath = path.join(appDir, 'dist', 'preload.js');
   let preloadContent = readFileSync(preloadPath, 'utf8');
   const marker = '// Antigravity Native Theme Injection (Zero background processes)';
-  if (!preloadContent.includes(marker)) {
-    const patch = `\n\n${marker}\n(function() {\n  try {\n    const electron = require('electron');\n    const path = require('path');\n    const fs = require('fs');\n    const b = path.join(__dirname, 'theme-bundle.js');\n    if (fs.existsSync(b)) {\n      const c = fs.readFileSync(b, 'utf8');\n      if (electron.webFrame) electron.webFrame.executeJavaScript(c);\n    }\n  } catch (e) {}\n})();\n`;
-    appendFileSync(preloadPath, patch, 'utf8');
+  const markerIdx = preloadContent.indexOf(marker);
+  if (markerIdx !== -1) {
+    preloadContent = preloadContent.slice(0, markerIdx).trimEnd() + '\n';
   }
+  const safeCodeJson = JSON.stringify(bundleCode);
+  const patch = `\n\n${marker}\n(function() {\n  try {\n    const electron = require('electron');\n    if (electron?.webFrame?.executeJavaScript) {\n      electron.webFrame.executeJavaScript(${safeCodeJson});\n    }\n  } catch (e) {}\n})();\n`;
+  writeFileSync(preloadPath, preloadContent + patch, 'utf8');
 
   say(`Installed natively into Antigravity (${resDir}).`);
   say('No background process, no host server, and no startup entry.');

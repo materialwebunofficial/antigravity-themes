@@ -11,7 +11,7 @@ function agyThemeHost(bundle) {
   // Bump when this file's code changes. A same-version host only takes the
   // new bundle; an older one would keep running its old code through
   // update(), so it is disposed and replaced (same task: no flash).
-  const HOST_VERSION = 20;   // also bump when a module it starts (context-card, turn-tokens, loading-/progress-indicator, code-tools) changes: the host starts them once
+  const HOST_VERSION = 21;   // also bump when a module it starts (context-card, turn-tokens, loading-/progress-indicator, code-tools) changes: the host starts them once
   const existing = window.__agyThemeHost;
   if (existing?.version === HOST_VERSION) return existing.update(bundle);
   existing?.dispose();
@@ -432,24 +432,8 @@ function agyThemeHost(bundle) {
   }
 
   function mountAppMenu() {
-    if (!customElements.get('md-menu')) return;
-    patchComponentSheets();
-    appMenu = document.createElement('md-menu');
-    appMenu.className = 'appmenu';
-    appMenu.setAttribute('label', 'Application menu');
-    appTrigger = document.createElement('button');
-    appTrigger.className = 'appmenu-trigger';
-    appTrigger.slot = 'trigger';
-    appTrigger.setAttribute('aria-label', 'Application menu');
-    appTrigger.title = 'Menu';
-    appTrigger.appendChild(glyph('menu'));
-    appMenu.appendChild(appTrigger);
-    // these run before the menu's own handlers on its trigger slot
-    appTrigger.addEventListener('click', () => buildAppMenu(false));
-    appTrigger.addEventListener('keydown', (e) => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') buildAppMenu(false); });
-    appMenu.addEventListener('select', onAppMenuSelect);
-    shadow.appendChild(appMenu);
-    document.documentElement.setAttribute('data-agy-appmenu', '');
+    // Keep native desktop title menu bar with styled Theme switcher
+    return;
   }
 
   // The app's menu bar renders one component per menu, { title, options:
