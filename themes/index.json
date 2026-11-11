@@ -14,7 +14,7 @@
   },
   "ripple": ["md3e"],
   "options": [
-    { "key": "antigravity", "name": "Antigravity (Varsayılan)", "theme": "antigravity", "swatch": "transparent" },
+    { "key": "antigravity", "name": "Antigravity (Default)",   "theme": "antigravity", "swatch": "transparent" },
     { "key": "matte",       "name": "Matte",                   "theme": "matte",       "swatch": "#ededee" },
     { "key": "paper",       "name": "E-Ink / Paper",           "theme": "paper",       "swatch": "#e5e5e5" },
     { "key": "nordic",      "name": "Nordic Frost",            "theme": "nordic",      "swatch": "#88c0d0" },
