@@ -368,3 +368,215 @@ webview[style*="opacity: 0.005"] {
   border-color: var(--nord8) !important;
 }
 
+/* 90 — Swarm & Sidecars: Nordic Frost --------------------------------------- */
+:root[data-agy-theme="nordic"] {
+  --sw-bg: #242933 !important;
+  --sw-card: #2e3440 !important;
+  --sw-secondary: #3b4252 !important;
+  --sw-muted: #242933 !important;
+  --sw-fg: #d8dee9 !important;
+  --sw-fg-2: #e5e9f0 !important;
+  --sw-fg-muted: #4c566a !important;
+  --sw-fg-faint: #434c5e !important;
+  --sw-border: #434c5e !important;
+  --sw-card-border: #3b4252 !important;
+  --sw-primary: #88c0d0 !important;
+  --sw-primary-fg: #242933 !important;
+  --sw-line: #3b4252 !important;
+  --sw-fill: #3b4252 !important;
+  --sw-field: #2e3440 !important;
+  --o2-card: #2e3440 !important;
+  --o2-border: #3b4252 !important;
+  --o2-fg: #d8dee9 !important;
+  --o2-fg2: #e5e9f0 !important;
+  --o2-muted: #4c566a !important;
+  --o2-faint: #434c5e !important;
+  --o2-hover: rgba(136, 192, 208, 0.08) !important;
+}
+
+:root[data-agy-theme="nordic"][data-agy-mode="light"] {
+  --sw-bg: #eceff4 !important;
+  --sw-card: #ffffff !important;
+  --sw-secondary: #e5e9f0 !important;
+  --sw-muted: #eceff4 !important;
+  --sw-fg: #434c5e !important;
+  --sw-fg-2: #3b4252 !important;
+  --sw-fg-muted: #4c566a !important;
+  --sw-fg-faint: #d8dee9 !important;
+  --sw-border: #d8dee9 !important;
+  --sw-card-border: #e5e9f0 !important;
+  --sw-primary: #5e81ac !important;
+  --sw-primary-fg: #ffffff !important;
+  --sw-line: #d8dee9 !important;
+  --sw-fill: #e5e9f0 !important;
+  --sw-field: #ffffff !important;
+  --o2-card: #ffffff !important;
+  --o2-border: #d8dee9 !important;
+  --o2-fg: #434c5e !important;
+  --o2-fg2: #3b4252 !important;
+  --o2-muted: #4c566a !important;
+  --o2-faint: #d8dee9 !important;
+  --o2-hover: rgba(94, 129, 172, 0.08) !important;
+}
+
+:root[data-agy-theme="nordic"],
+:root[data-agy-theme="nordic"] body {
+  background: var(--sw-bg) !important;
+  color: var(--sw-fg) !important;
+}
+
+/* Header */
+:root[data-agy-theme="nordic"] .header {
+  background: var(--sw-bg) !important;
+  border-bottom: 1px solid var(--sw-card-border) !important;
+  position: sticky !important;
+  top: 0 !important;
+  z-index: 10 !important;
+}
+:root[data-agy-theme="nordic"] .swarm-title {
+  color: #eceff4 !important;
+  font-family: var(--n-font) !important;
+}
+:root[data-agy-theme="nordic"][data-agy-mode="light"] .swarm-title {
+  color: #2e3440 !important;
+}
+
+/* Tabs — active tab cyan glow and indicator */
+:root[data-agy-theme="nordic"] .tab {
+  color: var(--sw-fg-muted) !important;
+  position: relative !important;
+  transition: color 150ms ease !important;
+}
+:root[data-agy-theme="nordic"] .tab:hover {
+  color: var(--sw-fg) !important;
+}
+:root[data-agy-theme="nordic"] .tab.active {
+  color: var(--sw-primary) !important;
+  text-shadow: 0 0 10px rgba(136, 192, 208, 0.4) !important;
+}
+:root[data-agy-theme="nordic"] .tab.active::after {
+  content: "" !important;
+  position: absolute !important;
+  bottom: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
+  height: 2px !important;
+  background: var(--sw-primary) !important;
+  box-shadow: 0 0 8px rgba(136, 192, 208, 0.6) !important;
+}
+:root[data-agy-theme="nordic"] .tab-count {
+  background: var(--sw-secondary) !important;
+  color: var(--sw-primary) !important;
+  border-radius: 9999px !important;
+  padding: 1px 7px !important;
+  font-size: 11px !important;
+}
+
+/* Search & Toolbar */
+:root[data-agy-theme="nordic"] .toolbar {
+  background: var(--sw-bg) !important;
+  border-bottom: 1px solid var(--sw-card-border) !important;
+}
+:root[data-agy-theme="nordic"] .search,
+:root[data-agy-theme="nordic"] .o2-msearch {
+  border-radius: 9999px !important;
+  background: var(--sw-card) !important;
+  border: 1px solid var(--sw-border) !important;
+  color: var(--sw-fg) !important;
+}
+:root[data-agy-theme="nordic"] .search:focus-within,
+:root[data-agy-theme="nordic"] .o2-msearch:focus-within {
+  border-color: var(--sw-primary) !important;
+  box-shadow: 0 0 6px rgba(136, 192, 208, 0.3) !important;
+}
+:root[data-agy-theme="nordic"] .filter-toggle {
+  border-radius: 6px !important;
+  background: var(--sw-card) !important;
+  border: 1px solid var(--sw-border) !important;
+  color: var(--sw-fg) !important;
+}
+:root[data-agy-theme="nordic"] .filter-toggle.active {
+  background: var(--sw-secondary) !important;
+  color: var(--sw-primary) !important;
+}
+
+/* Feed Messages — clean 10px cards */
+:root[data-agy-theme="nordic"] .msg {
+  border-radius: 10px !important;
+  background: var(--sw-card) !important;
+  border: 1px solid var(--sw-card-border) !important;
+  padding: 12px 14px !important;
+  margin-bottom: 8px !important;
+  color: var(--sw-fg) !important;
+}
+:root[data-agy-theme="nordic"] .msg-author {
+  color: var(--sw-primary) !important;
+  font-weight: 500 !important;
+}
+:root[data-agy-theme="nordic"] .mention {
+  border-radius: 9999px !important;
+  background: var(--sw-secondary) !important;
+  color: var(--sw-primary) !important;
+  padding: 1px 6px !important;
+  font-size: 11px !important;
+}
+
+/* Members Tab — clean 10px cards */
+:root[data-agy-theme="nordic"] .o2-msec {
+  color: var(--sw-primary) !important;
+}
+:root[data-agy-theme="nordic"] .pane .o2-mrow {
+  border-radius: 10px !important;
+  background: var(--sw-card) !important;
+  border: 1px solid var(--sw-card-border) !important;
+  margin: 6px 0 !important;
+  padding: 10px 12px !important;
+  color: var(--sw-fg) !important;
+  transition: background 150ms ease, border-color 150ms ease !important;
+}
+:root[data-agy-theme="nordic"] .pane .o2-mrow:hover {
+  background: var(--sw-secondary) !important;
+  border-color: var(--sw-border) !important;
+}
+:root[data-agy-theme="nordic"] .pane .o2-mav.bee {
+  border-radius: 8px !important;
+  background: var(--sw-secondary) !important;
+}
+:root[data-agy-theme="nordic"] .o2-mauth {
+  color: var(--sw-fg-2) !important;
+}
+:root[data-agy-theme="nordic"] .o2-mstat {
+  border-radius: 9999px !important;
+  background: var(--sw-secondary) !important;
+  color: var(--sw-primary) !important;
+  padding: 2px 8px !important;
+  font-size: 11px !important;
+}
+
+/* Graph Tab */
+:root[data-agy-theme="nordic"] .player {
+  border-radius: 10px !important;
+  background: var(--sw-card) !important;
+  border: 1px solid var(--sw-card-border) !important;
+}
+:root[data-agy-theme="nordic"] .pill-btn.on {
+  background: var(--sw-primary) !important;
+  color: var(--sw-primary-fg) !important;
+  border-radius: 9999px !important;
+}
+:root[data-agy-theme="nordic"] .graph .node-box {
+  rx: 8px !important;
+  ry: 8px !important;
+  fill: var(--sw-card) !important;
+  stroke: var(--sw-primary) !important;
+  stroke-width: 1px !important;
+}
+:root[data-agy-theme="nordic"] .node-label {
+  fill: var(--sw-fg) !important;
+  font-family: var(--n-font) !important;
+}
+:root[data-agy-theme="nordic"] .edge {
+  stroke: var(--sw-border) !important;
+}
+
+

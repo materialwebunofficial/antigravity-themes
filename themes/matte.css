@@ -585,4 +585,185 @@ webview[style*="opacity: 0.005"] {
   border-color: var(--m-line-3) !important;
 }
 
+/* 90 — Swarm & Sidecars: Matte ---------------------------------------------- */
+:root[data-agy-theme="matte"] {
+  --sw-bg: var(--m-panel) !important;
+  --sw-card: var(--m-raised) !important;
+  --sw-secondary: var(--m-high) !important;
+  --sw-muted: var(--m-inset) !important;
+  --sw-fg: var(--m-text) !important;
+  --sw-fg-2: var(--m-text-2) !important;
+  --sw-fg-muted: var(--m-text-3) !important;
+  --sw-fg-faint: var(--m-text-3) !important;
+  --sw-border: var(--m-line-2) !important;
+  --sw-card-border: var(--m-line) !important;
+  --sw-primary: var(--m-primary) !important;
+  --sw-primary-fg: var(--m-primary-ink) !important;
+  --sw-line: var(--m-line) !important;
+  --sw-fill: var(--m-high) !important;
+  --sw-field: var(--m-raised) !important;
+  --o2-card: var(--m-raised) !important;
+  --o2-border: var(--m-line) !important;
+  --o2-fg: var(--m-text) !important;
+  --o2-fg2: var(--m-text-2) !important;
+  --o2-muted: var(--m-text-3) !important;
+  --o2-faint: var(--m-line-2) !important;
+  --o2-hover: var(--m-hover) !important;
+}
+
+:root[data-agy-theme="matte"],
+:root[data-agy-theme="matte"] body {
+  background: var(--m-panel) !important;
+  color: var(--m-text) !important;
+}
+
+/* Header */
+:root[data-agy-theme="matte"] .header {
+  background: var(--m-panel) !important;
+  border-bottom: 1px solid var(--m-line) !important;
+  position: sticky !important;
+  top: 0 !important;
+  z-index: 10 !important;
+}
+:root[data-agy-theme="matte"] .swarm-title {
+  color: var(--m-text) !important;
+  font-family: var(--m-font-ui) !important;
+}
+
+/* Tabs — sleek monochrome with 2px underline for active tab */
+:root[data-agy-theme="matte"] .tab {
+  color: var(--m-text-2) !important;
+  position: relative !important;
+  transition: color 100ms ease !important;
+}
+:root[data-agy-theme="matte"] .tab:hover {
+  color: var(--m-text) !important;
+}
+:root[data-agy-theme="matte"] .tab.active {
+  color: var(--m-text-max) !important;
+}
+:root[data-agy-theme="matte"] .tab.active::after {
+  content: "" !important;
+  position: absolute !important;
+  bottom: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
+  height: 2px !important;
+  background: var(--m-primary) !important;
+}
+:root[data-agy-theme="matte"] .tab-count {
+  background: var(--m-high) !important;
+  color: var(--m-text-2) !important;
+  border-radius: 9999px !important;
+  padding: 1px 7px !important;
+  font-size: 11px !important;
+}
+
+/* Search & Toolbar */
+:root[data-agy-theme="matte"] .toolbar {
+  background: var(--m-panel) !important;
+  border-bottom: 1px solid var(--m-line) !important;
+}
+:root[data-agy-theme="matte"] .search,
+:root[data-agy-theme="matte"] .o2-msearch {
+  border-radius: 9999px !important;
+  background: var(--m-raised) !important;
+  border: 1px solid var(--m-line) !important;
+  color: var(--m-text) !important;
+}
+:root[data-agy-theme="matte"] .search:focus-within,
+:root[data-agy-theme="matte"] .o2-msearch:focus-within {
+  border-color: var(--m-line-3) !important;
+}
+:root[data-agy-theme="matte"] .filter-toggle {
+  border-radius: 6px !important;
+  background: var(--m-raised) !important;
+  border: 1px solid var(--m-line) !important;
+  color: var(--m-text-2) !important;
+}
+:root[data-agy-theme="matte"] .filter-toggle.active {
+  background: var(--m-high) !important;
+  color: var(--m-text-max) !important;
+}
+
+/* Feed Messages — clean 10px border-radius */
+:root[data-agy-theme="matte"] .msg {
+  border-radius: 10px !important;
+  background: var(--m-raised) !important;
+  border: 1px solid var(--m-line) !important;
+  padding: 12px 14px !important;
+  margin-bottom: 8px !important;
+  color: var(--m-text) !important;
+}
+:root[data-agy-theme="matte"] .msg-author {
+  color: var(--m-text-max) !important;
+  font-weight: 500 !important;
+}
+:root[data-agy-theme="matte"] .mention {
+  border-radius: 9999px !important;
+  background: var(--m-high) !important;
+  color: var(--m-text-2) !important;
+  padding: 1px 6px !important;
+  font-size: 11px !important;
+}
+
+/* Members Tab — clean 10px cards */
+:root[data-agy-theme="matte"] .o2-msec {
+  color: var(--m-text-max) !important;
+}
+:root[data-agy-theme="matte"] .pane .o2-mrow {
+  border-radius: 10px !important;
+  background: var(--m-raised) !important;
+  border: 1px solid var(--m-line) !important;
+  margin: 6px 0 !important;
+  padding: 10px 12px !important;
+  color: var(--m-text) !important;
+  transition: background 100ms ease, border-color 100ms ease !important;
+}
+:root[data-agy-theme="matte"] .pane .o2-mrow:hover {
+  background: var(--m-high) !important;
+  border-color: var(--m-line-2) !important;
+}
+:root[data-agy-theme="matte"] .pane .o2-mav.bee {
+  border-radius: 8px !important;
+  background: var(--m-high) !important;
+}
+:root[data-agy-theme="matte"] .o2-mauth {
+  color: var(--m-text-max) !important;
+}
+:root[data-agy-theme="matte"] .o2-mstat {
+  border-radius: 9999px !important;
+  background: var(--m-high) !important;
+  color: var(--m-text-2) !important;
+  padding: 2px 8px !important;
+  font-size: 11px !important;
+}
+
+/* Graph Tab */
+:root[data-agy-theme="matte"] .player {
+  border-radius: 10px !important;
+  background: var(--m-raised) !important;
+  border: 1px solid var(--m-line) !important;
+}
+:root[data-agy-theme="matte"] .pill-btn.on {
+  background: var(--m-primary) !important;
+  color: var(--m-primary-ink) !important;
+  border-radius: 9999px !important;
+}
+:root[data-agy-theme="matte"] .graph .node-box {
+  rx: 8px !important;
+  ry: 8px !important;
+  fill: var(--m-raised) !important;
+  stroke: var(--m-line-3) !important;
+  stroke-width: 1px !important;
+}
+:root[data-agy-theme="matte"] .node-label {
+  fill: var(--m-text) !important;
+  font-family: var(--m-font-ui) !important;
+}
+:root[data-agy-theme="matte"] .edge {
+  stroke: var(--m-line-2) !important;
+}
+
+
 

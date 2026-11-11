@@ -11,7 +11,13 @@ function agyThemeHost(bundle) {
   // Bump when this file's code changes. A same-version host only takes the
   // new bundle; an older one would keep running its old code through
   // update(), so it is disposed and replaced (same task: no flash).
-  const HOST_VERSION = 22;   // also bump when a module it starts (context-card, turn-tokens, loading-/progress-indicator, code-tools) changes: the host starts them once
+  const HOST_VERSION = 23;   // also bump when a module it starts (context-card, turn-tokens, loading-/progress-indicator, code-tools) changes: the host starts them once
+  let isChildFrame = false;
+  try {
+    isChildFrame = window !== window.top || location.protocol === 'plugin:';
+  } catch {
+    isChildFrame = true;
+  }
   const existing = window.__agyThemeHost;
   if (existing?.version === HOST_VERSION) return existing.update(bundle);
   existing?.dispose();
@@ -56,7 +62,9 @@ function agyThemeHost(bundle) {
   // which it marks on <body> (theme-light / theme-dark). The themes' token
   // blocks live on :root, so the mode is mirrored there as data-agy-mode.
   // No mark yet (startup) counts as dark, the themes' default.
+  let childMode = null;
   function readMode() {
+    if (isChildFrame && childMode) return childMode;
     const body = document.body;
     if (!body) return 'dark';
     const light = body.classList.contains('theme-light')
@@ -74,6 +82,7 @@ function agyThemeHost(bundle) {
     watchMode();
     if (!syncMode()) return;
     announceTheme();
+    syncFrames();
     // The app re-sends its own (mis-parsed) overlay color on theme changes
     requestAnimationFrame(() => syncTitleBarOverlay());
     setTimeout(syncTitleBarOverlay, 300);
@@ -81,6 +90,68 @@ function agyThemeHost(bundle) {
   // The vendored md3e-web components cache their colors; the package's own
   // window event makes them read the tokens again (the app uses no such event)
   const announceTheme = () => window.dispatchEvent(new Event('theme-change'));
+
+  function getThemeVars(currentTheme, mode) {
+    const vars = {};
+    const root = document.documentElement;
+    if (!root) return vars;
+    const style = getComputedStyle(root);
+    for (let i = 0; i < style.length; i++) {
+      const prop = style[i];
+      if (prop.startsWith('--')) {
+        const val = style.getPropertyValue(prop).trim();
+        if (val) vars[prop] = val;
+      }
+    }
+    const commonProps = [
+      '--background', '--content', '--foreground', '--primary', '--primary-foreground',
+      '--secondary', '--secondary-foreground', '--muted', '--muted-foreground',
+      '--placeholder', '--border', '--card', '--card-border', '--sidebar', '--sidebar-foreground',
+      '--sidebar-secondary', '--sidebar-muted',
+      '--sw-bg', '--sw-card', '--sw-secondary', '--sw-muted', '--sw-fg', '--sw-fg-2',
+      '--sw-fg-muted', '--sw-fg-faint', '--sw-border', '--sw-card-border',
+      '--sw-primary', '--sw-primary-fg', '--sw-line', '--sw-fill', '--sw-field',
+      '--o2-card', '--o2-border', '--o2-fg', '--o2-fg2', '--o2-muted', '--o2-faint', '--o2-hover'
+    ];
+    for (const name of commonProps) {
+      const val = style.getPropertyValue(name).trim();
+      if (val) vars[name] = val;
+    }
+    return vars;
+  }
+
+  function syncFrames() {
+    if (isChildFrame) return;
+    const root = document.documentElement;
+    if (!root || !current) return;
+    const currentMode = root.getAttribute('data-agy-mode') || 'dark';
+    const agyMsg = {
+      type: 'agy-theme-change',
+      theme: current.theme,
+      seed: current.seed,
+      key: current.key,
+      mode: currentMode,
+    };
+    const sidecarMsg = {
+      type: 'theme-change',
+      payload: { cssVariables: getThemeVars(current, currentMode) },
+    };
+    const frames = document.querySelectorAll('iframe, webview');
+    frames.forEach((frame) => {
+      try {
+        const target = frame.contentWindow || frame;
+        target.postMessage(agyMsg, '*');
+        target.postMessage(sidecarMsg, '*');
+      } catch {}
+      try {
+        if (typeof frame.send === 'function') {
+          frame.send('agy-theme-change', agyMsg);
+          frame.send('theme-change', sidecarMsg);
+        }
+      } catch {}
+    });
+  }
+
   let modeTarget = null;
   function watchMode() {
     const target = document.body ?? document.documentElement;
@@ -118,6 +189,7 @@ function agyThemeHost(bundle) {
       if (style.parentNode !== parent || style !== parent.lastElementChild) parent.appendChild(style);
     }
     announceTheme();
+    syncFrames();
     renderMenu();
     if (appMenuBuilt) buildAppMenu(false);
     if (current.theme !== 'md3e') closeAppMenu();
@@ -149,7 +221,7 @@ function agyThemeHost(bundle) {
     return `#${[r, g, b].map((v) => v.toString(16).padStart(2, '0')).join('')}`;
   }
   function syncTitleBarOverlay() {
-    if (!document.body || !window.electronNative?.setTitleBarOverlay) return;
+    if (isChildFrame || !document.body || !window.electronNative?.setTitleBarOverlay) return;
     try {
       const color = current?.theme === 'md3e' ? cssHex('--md-sys-color-surface') : cssHex('--sidebar');
       window.electronNative.setTitleBarOverlay({ color, symbolColor: cssHex('--foreground') });
@@ -179,6 +251,7 @@ function agyThemeHost(bundle) {
   let appMenu = null, appTrigger = null;
 
   function mount() {
+    if (isChildFrame) return;
     if (hostEl || !document.body) return;
     hostEl = document.createElement('div');
     hostEl.id = 'agy-theme-switcher';
@@ -778,6 +851,7 @@ function agyThemeHost(bundle) {
     select(keys[(keys.indexOf(current.key) + 1) % keys.length]);
   }
   function onKeyDown(e) {
+    if (isChildFrame) return;
     if (e.ctrlKey && e.shiftKey && !e.altKey && e.key === 'F12') {
       cycleTheme();
       e.preventDefault();
@@ -790,6 +864,53 @@ function agyThemeHost(bundle) {
   window.addEventListener('focus', syncTitleBarOverlay);
   document.fonts?.addEventListener('loadingdone', position);
 
+  // Cross-frame theme sync (parent and child frames)
+  function onWindowMessage(e) {
+    if (!e || !e.data) return;
+    if (!isChildFrame && e.data.type === 'agy-theme-query') {
+      const root = document.documentElement;
+      const currentMode = root?.getAttribute('data-agy-mode') || 'dark';
+      try {
+        e.source?.postMessage({
+          type: 'agy-theme-change',
+          theme: current?.theme,
+          seed: current?.seed,
+          key: current?.key,
+          mode: currentMode,
+        }, '*');
+      } catch {}
+      try {
+        e.source?.postMessage({
+          type: 'theme-change',
+          payload: { cssVariables: getThemeVars(current, currentMode) },
+        }, '*');
+      } catch {}
+    } else if (isChildFrame && e.data.type === 'agy-theme-change') {
+      const d = e.data;
+      if (d.mode) {
+        childMode = d.mode;
+        document.documentElement?.setAttribute('data-agy-mode', d.mode);
+      }
+      if (d.key && options.has(d.key)) {
+        select(d.key);
+      } else if (d.theme) {
+        const match = [...options.values()].find(
+          (o) => o.theme === d.theme && (d.seed ? o.seed === d.seed : !o.seed)
+        );
+        if (match) select(match.key);
+      }
+    } else if (isChildFrame && e.data.type === 'theme-change' && e.data.payload?.cssVariables) {
+      const vars = e.data.payload.cssVariables;
+      const root = document.documentElement;
+      if (root && typeof vars === 'object') {
+        for (const [k, v] of Object.entries(vars)) {
+          if (k.startsWith('--')) root.style.setProperty(k, v);
+        }
+      }
+    }
+  }
+  window.addEventListener('message', onWindowMessage);
+
   // ---- Virtual list layout guard --------------------------------------------
   // Antigravity virtualizes the sidebar and auxiliary panels with TanStack
   // Virtual. On mounting long lists (e.g. 299 diffs in Review or 95 sidebar
@@ -799,7 +920,7 @@ function agyThemeHost(bundle) {
   // freeze upon entry. This guard serves known fixed heights or cached values
   // for virtual rows, preventing layout thrashing while letting ResizeObserver
   // handle real dynamic size changes asynchronously on idle frames.
-  const origOffsetHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight')?.get;
+  const origOffsetHeight = !isChildFrame ? Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight')?.get : null;
   const virtualHeightCache = new WeakMap();
   if (origOffsetHeight) {
     Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
@@ -833,15 +954,15 @@ function agyThemeHost(bundle) {
   }
 
   // Start the Overview panel's Context card; every theme gets it
-  const contextCard = typeof agyContextCard === 'function' ? agyContextCard() : null;
+  const contextCard = !isChildFrame && typeof agyContextCard === 'function' ? agyContextCard() : null;
   // ...and the token line under each finished turn
-  const turnTokens = typeof agyTurnTokens === 'function' ? agyTurnTokens() : null;
+  const turnTokens = !isChildFrame && typeof agyTurnTokens === 'function' ? agyTurnTokens() : null;
   // ...and, in MD3E, the M3 loading indicator in the agent's "Working" row
-  const loadingIndicator = typeof agyLoadingIndicator === 'function' ? agyLoadingIndicator() : null;
+  const loadingIndicator = !isChildFrame && typeof agyLoadingIndicator === 'function' ? agyLoadingIndicator() : null;
   // ...and wavy progress bars on running background work
-  const progressIndicators = typeof agyProgressIndicators === 'function' ? agyProgressIndicators() : null;
+  const progressIndicators = !isChildFrame && typeof agyProgressIndicators === 'function' ? agyProgressIndicators() : null;
   // ...and Wrap lines / Line numbers in every code block's header
-  const codeTools = typeof agyCodeTools === 'function' ? agyCodeTools() : null;
+  const codeTools = !isChildFrame && typeof agyCodeTools === 'function' ? agyCodeTools() : null;
 
   function dispose() {
     window.removeEventListener('pointerdown', onPointerDown, true);
@@ -849,6 +970,7 @@ function agyThemeHost(bundle) {
     window.removeEventListener('keydown', onKeyDown, true);
     window.removeEventListener('resize', position);
     window.removeEventListener('focus', syncTitleBarOverlay);
+    window.removeEventListener('message', onWindowMessage);
     document.fonts?.removeEventListener('loadingdone', position);
     hostEl?.remove();
     document.documentElement?.removeAttribute('data-agy-appmenu');
@@ -889,6 +1011,9 @@ function agyThemeHost(bundle) {
   window.agyTheme = api;
 
   update(bundle);
+  if (isChildFrame) {
+    try { window.parent?.postMessage({ type: 'agy-theme-query' }, '*'); } catch {}
+  }
   if (!document.documentElement) {
     new MutationObserver((_, mo) => {
       if (document.documentElement) { mo.disconnect(); apply(); }
