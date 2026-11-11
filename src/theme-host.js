@@ -11,7 +11,7 @@ function agyThemeHost(bundle) {
   // Bump when this file's code changes. A same-version host only takes the
   // new bundle; an older one would keep running its old code through
   // update(), so it is disposed and replaced (same task: no flash).
-  const HOST_VERSION = 23;   // also bump when a module it starts (context-card, turn-tokens, loading-/progress-indicator, code-tools) changes: the host starts them once
+  const HOST_VERSION = 24;   // also bump when a module it starts (context-card, turn-tokens, loading-/progress-indicator, code-tools) changes: the host starts them once
   let isChildFrame = false;
   try {
     isChildFrame = window !== window.top || location.protocol === 'plugin:';
@@ -582,7 +582,6 @@ function agyThemeHost(bundle) {
         const val = item.getAttribute('value') || '';
         item.selected = (val === `theme:${current?.key}`);
       }
-      fixMenuStyle(appMenu);
       return;
     }
     window.__buildAppMenuFullBuild = (window.__buildAppMenuFullBuild || 0) + 1;
@@ -729,7 +728,7 @@ function agyThemeHost(bundle) {
     if (!(bundle.ripple ?? []).includes(current?.theme) || e.button !== 0 || reducedMotion?.matches) return;
     if (hostEl && e.composedPath().includes(hostEl)) return;
     const target = e.target instanceof Element ? e.target.closest(RIPPLE_TARGETS) : null;
-    if (!target || target.isContentEditable) return;
+    if (!target || target.isContentEditable || target.matches('[role="menu"] [role^="menuitem"]') || target.closest('[role="menu"]')) return;
     const x = e.clientX, y = e.clientY, start = performance.now();
     let released = false, onRelease = null;
     const release = () => {
@@ -741,14 +740,12 @@ function agyThemeHost(bundle) {
     window.addEventListener('pointerup', release, true);
     window.addEventListener('pointercancel', release, true);
     requestAnimationFrame(() => {
+      if (!target.isConnected) return;
       const box = target.getBoundingClientRect();
       if (box.width < 8 || box.height < 8) return;
       const cs = getComputedStyle(target);
-      // md-menu items draw their shape 4px inside the row (::before): ripple there
-      const shape = target.matches('[role="menu"] [role^="menuitem"]') ? getComputedStyle(target, '::before') : null;
-      const inset = shape?.content && shape.content !== 'none' ? parseFloat(shape.left) || 0 : 0;
-      const r = { left: box.left + inset, top: box.top, width: box.width - inset * 2, height: box.height };
-      const radius = inset ? shape.borderRadius : cs.borderRadius;
+      const r = { left: box.left, top: box.top, width: box.width, height: box.height };
+      const radius = cs.borderRadius;
       if (!rippleLayer?.isConnected) {
         rippleLayer = document.createElement('div');
         rippleLayer.id = 'agy-ripple-layer';
@@ -843,8 +840,6 @@ function agyThemeHost(bundle) {
   function onPointerDown(e) {
     startRipple(e);
     if (hostEl && !e.composedPath().includes(hostEl)) closeMenu();
-    const transcript = document.querySelector('[data-testid="autoscroll-viewport"]');
-    if (transcript && !transcript.classList.contains('no-focus-agent-input')) transcript.classList.add('no-focus-agent-input');
   }
   function cycleTheme() {
     const keys = [...options.keys()];
@@ -911,48 +906,6 @@ function agyThemeHost(bundle) {
   }
   window.addEventListener('message', onWindowMessage);
 
-  // ---- Virtual list layout guard --------------------------------------------
-  // Antigravity virtualizes the sidebar and auxiliary panels with TanStack
-  // Virtual. On mounting long lists (e.g. 299 diffs in Review or 95 sidebar
-  // items), TanStack Virtual synchronously reads offsetHeight on every
-  // [data-index] element while dirtying container styles between each item.
-  // In a large conversation, each forced reflow costs 80-100ms, causing a 2s+
-  // freeze upon entry. This guard serves known fixed heights or cached values
-  // for virtual rows, preventing layout thrashing while letting ResizeObserver
-  // handle real dynamic size changes asynchronously on idle frames.
-  const origOffsetHeight = !isChildFrame ? Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight')?.get : null;
-  const virtualHeightCache = new WeakMap();
-  if (origOffsetHeight) {
-    Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
-      get() {
-        if (this.hasAttribute('data-index')) {
-          const cached = virtualHeightCache.get(this);
-          if (cached !== undefined) return cached;
-          if (this.firstElementChild?.classList.contains('sticky')) {
-            virtualHeightCache.set(this, 33);
-            return 33;
-          }
-          if (this.classList.contains('bg-sidebar') || this.querySelector('h2')) {
-            virtualHeightCache.set(this, 24);
-            return 24;
-          }
-          if (this.querySelector('.agy-sidebar-row') || this.classList.contains('pb-[1px]')) {
-            virtualHeightCache.set(this, 33);
-            return 33;
-          }
-          if (!this.textContent.trim()) {
-            virtualHeightCache.set(this, 16);
-            return 16;
-          }
-        }
-        const val = origOffsetHeight.call(this);
-        if (this.hasAttribute('data-index')) virtualHeightCache.set(this, val);
-        return val;
-      },
-      configurable: true,
-    });
-  }
-
   // Start the Overview panel's Context card; every theme gets it
   const contextCard = !isChildFrame && typeof agyContextCard === 'function' ? agyContextCard() : null;
   // ...and the token line under each finished turn
@@ -980,20 +933,12 @@ function agyThemeHost(bundle) {
     loadingIndicator?.dispose();
     progressIndicators?.dispose();
     codeTools?.dispose();
-    if (origOffsetHeight) {
-      Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
-        get: origOffsetHeight,
-        configurable: true,
-      });
-    }
     document.querySelectorAll('[data-agy-ghost]').forEach((g) => g.remove());
     document.getElementById('agy-theme-css')?.remove();
     document.documentElement?.removeAttribute('data-agy-theme');
     document.documentElement?.removeAttribute('data-agy-seed');
     modeObserver.disconnect();
     document.documentElement?.removeAttribute('data-agy-mode');
-    document.querySelectorAll('[data-testid="autoscroll-viewport"].no-focus-agent-input')
-      .forEach((el) => el.classList.remove('no-focus-agent-input'));
     syncTitleBarOverlay();
     delete window.__agyThemeHost;
     delete window.agyTheme;

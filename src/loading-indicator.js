@@ -60,7 +60,7 @@ function agyLoadingIndicator() {
     viewport?.querySelectorAll(ROW).forEach(decorate);
   }
 
-  const timer = setInterval(scan, 2000);
+  const timer = setInterval(scan, 10000);
   scan();
 
   return {

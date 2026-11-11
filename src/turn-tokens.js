@@ -102,7 +102,7 @@ function agyTurnTokens() {
     }
   }
 
-  const timer = setInterval(scan, 2000);
+  const timer = setInterval(scan, 10000);
   scan();
 
   return {
