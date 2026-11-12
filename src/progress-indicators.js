@@ -96,3 +96,51 @@ function agyProgressIndicators() {
     },
   };
 }
+
+// Usage rings (Settings > Models & Usage, the model menu's usage view): M3
+// Expressive's circular indicator leaves a gap between the arc and its
+// track; the app draws a full track circle under the arc. In MD3E the track
+// is cut to what the arc leaves, minus the gap at both ends, through two
+// variables md3e.css reads (other themes ignore them). A 1ms CSS animation on
+// the arc announces each ring as it mounts, so nothing watches the page; one
+// observer follows the value of the rings already seen.
+function agyQuotaRings() {
+  const ARC = '[data-testid="quota-progress-circle"]';
+  const GAP = 4;   // M3's indicator-track gap, px (the ring is drawn 1:1)
+  const style = document.createElement('style');
+  style.id = 'agy-rings-css';
+  style.textContent = `
+    :root[data-agy-theme="md3e"] ${ARC} { animation: agy-ring-mount 1ms; }
+    @keyframes agy-ring-mount { to { opacity: 1; } }`;
+  (document.head || document.documentElement).appendChild(style);
+
+  function fit(arc) {
+    const track = arc.parentElement?.querySelector('circle:first-child');
+    if (!track || track === arc) return;
+    const length = parseFloat(arc.getAttribute('stroke-dasharray'));
+    const offset = parseFloat(arc.getAttribute('stroke-dashoffset')) || 0;
+    if (!(length > 0)) return;
+    const cap = (parseFloat(getComputedStyle(arc).strokeWidth) || 4) / 2;
+    const value = Math.max(0, length - offset);
+    const skip = value ? GAP + 2 * cap : 0;   // round caps reach past both ends
+    const rest = Math.max(0, length - value - 2 * skip);
+    track.style.setProperty('--agy-track-dash', `${rest.toFixed(2)} ${length.toFixed(2)}`);
+    track.style.setProperty('--agy-track-offset', `${(-(value + skip)).toFixed(2)}`);
+    track.style.setProperty('--agy-track-opacity', rest > 0.5 ? '1' : '0');   // a 0-length dash still paints its round caps
+  }
+  const observer = new MutationObserver((records) => records.forEach((r) => fit(r.target)));
+  function onAnimationStart(e) {
+    if (e.animationName !== 'agy-ring-mount') return;
+    fit(e.target);
+    observer.observe(e.target, { attributes: true, attributeFilter: ['stroke-dashoffset', 'stroke-dasharray'] });
+  }
+  document.addEventListener('animationstart', onAnimationStart, true);
+
+  return {
+    dispose() {
+      document.removeEventListener('animationstart', onAnimationStart, true);
+      observer.disconnect();
+      style.remove();
+    },
+  };
+}

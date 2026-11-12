@@ -21,7 +21,7 @@
 //           seen part-way says which step its count starts from.
 // Warnings at 80% and 95% of the window: one quiet line under the summary.
 function agyContextCard() {
-  const WINDOWS = [[/^gemini/i, 1048576], [/^claude/i, 200000], [/gpt-oss/i, 131072]];
+  const WINDOWS = [[/^gemini/i, 256000], [/^claude/i, 200000], [/gpt-oss/i, 131072]];
   const LEVELS = [[0.95, 'critical', 'The context window is almost full.'],
     [0.8, 'warn', 'The context window is filling up.']];
   const GROUP_NAMES = { 1: 'System prompt', 2: 'Tools', 3: 'Rules', 4: 'MCP tools', 5: 'Skills', 6: 'Subagents', 7: 'Messages', 8: 'Workflows', 9: 'Plugins', 10: 'Flows' };

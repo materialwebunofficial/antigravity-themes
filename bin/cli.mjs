@@ -4,10 +4,13 @@ import { randomUUID } from 'node:crypto';
 import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, watch as watchFiles, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
-import { ROOT, pageScript, REMOVE_SCRIPT, PROBE_SCRIPT, selectScript } from '../lib/bundle.mjs';
-import { readPort, evaluateEverywhere, watch } from '../lib/injector.mjs';
+import { ROOT, pageScript, frameScript, REMOVE_SCRIPT, PROBE_SCRIPT, selectScript } from '../lib/bundle.mjs';
+import { readPort, evaluateEverywhere, watch, scriptFor } from '../lib/injector.mjs';
 import { installDir, stateFile, logFile, portFile, appResourcesDir } from '../lib/paths.mjs';
 import { launch, writeAutostart, removeAutostart, hasAutostart, autostartFile } from '../lib/autostart.mjs';
+import { appState, buildId, ensureApp, patchApp, removeLegacyArchive, restoreArchive, unpatchApp } from '../lib/native.mjs';
+import { installPlugin, pluginDir, removePlugin } from '../lib/plugin.mjs';
+import { removeTree } from '../lib/asar.mjs';
 
 const NAME = 'antigravity-themes';
 const pkg = JSON.parse(readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
@@ -101,7 +104,7 @@ async function run() {
     process.exit(1);
   });
   log(`${NAME} ${pkg.version} running from ${ROOT}`);
-  const watcher = watch({ getSource: () => pageScript(ROOT), log });
+  const watcher = watch({ getSource: () => scriptFor({ page: pageScript(ROOT), frame: frameScript(ROOT) }), log });
   if (has('--dev')) {
     let timer;
     for (const dir of ['src', 'themes', 'vendor']) {
@@ -118,50 +121,66 @@ async function run() {
 const RUNTIME = ['bin', 'lib', 'src', 'themes', 'vendor', 'package.json', 'README.md', 'LICENSE', 'NOTICE'];
 
 const isThemed = (result) => Boolean(result.value && JSON.parse(result.value));
+// Only the targets the themes go to: windows and sidecar frames
+const PROBE = scriptFor({ page: PROBE_SCRIPT, frame: PROBE_SCRIPT });
 
 // Waits for the background process to reach the open windows, so that install
 // can report the result itself. Throws when Antigravity is not open.
 async function themedWindows() {
   let results = [];
   for (let i = 0; i < 40; i++) {
-    results = await evaluateEverywhere(PROBE_SCRIPT);
+    results = await evaluateEverywhere(PROBE);
     if (results.length && results.every(isThemed)) break;
     await sleep(200);
   }
   return { themed: results.filter(isThemed).length, total: results.length };
 }
 
+// The permanent install: the scripts go into Antigravity's own files
+// (lib/native.mjs), and the keeper plugin (lib/plugin.mjs, lib/keeper.mjs)
+// puts them back after an Antigravity update. Nothing of ours keeps running.
 async function installNative() {
-  const { execSync } = await import('node:child_process');
-  const resDir = appResourcesDir();
-  const asarPath = path.join(resDir, 'app.asar');
-  const appDir = path.join(resDir, 'app');
-  if (!existsSync(asarPath) && !existsSync(appDir)) {
-    fail(`Could not find Antigravity resources at ${resDir}. Is Antigravity installed?`);
+  const resources = appResourcesDir();
+  if (!existsSync(path.join(resources, 'app.asar')) && !existsSync(path.join(resources, 'app'))) {
+    fail(`Could not find Antigravity resources at ${resources}. Is Antigravity installed?`);
   }
-  await stopBackground();
-  removeAutostart();
-
-  if (!existsSync(appDir)) {
-    say('Extracting Antigravity app.asar into resources/app...');
-    execSync(`npx -y @electron/asar extract "${asarPath}" "${appDir}"`, { stdio: 'inherit' });
+  if (await stopBackground()) say('Stopped the background process of an earlier install.');
+  const entry = removeAutostart();
+  if (entry) say(`Removed its logon entry: ${entry}`);
+  // the background install's own copy of the package is no longer used
+  const stale = installDir();
+  const background = ['bin', 'start.vbs', 'run.json'].some((f) => existsSync(path.join(stale, f)));
+  if (path.resolve(stale) !== path.resolve(ROOT) && background) {
+    try {
+      removeTree(stale);
+      say(`Removed the earlier background install: ${stale}`);
+    } catch (err) {
+      say(`Could not remove the earlier background install at ${stale} (${err.code || err.message}); it is unused.`);
+    }
   }
 
-  const bundleCode = pageScript(ROOT);
-  const preloadPath = path.join(appDir, 'dist', 'preload.js');
-  let preloadContent = readFileSync(preloadPath, 'utf8');
-  const marker = '// Antigravity Native Theme Injection (Zero background processes)';
-  const markerIdx = preloadContent.indexOf(marker);
-  if (markerIdx !== -1) {
-    preloadContent = preloadContent.slice(0, markerIdx).trimEnd() + '\n';
+  const page = pageScript(ROOT), frame = frameScript(ROOT), build = buildId(page, frame);
+  try {
+    if (restoreArchive(resources)) say("Restored the app's own app.asar (an earlier version had patched it).");
+  } catch (err) {
+    say(`app.asar still holds an earlier patch: it is in use while Antigravity runs (${err.code || err.message}).`);
+    say('  Harmless, Antigravity loads resources/app; run install again with Antigravity closed to restore it.');
   }
-  const safeCodeJson = JSON.stringify(bundleCode);
-  const patch = `\n\n${marker}\n(function() {\n  try {\n    const electron = require('electron');\n    if (electron?.webFrame?.executeJavaScript) {\n      electron.webFrame.executeJavaScript(${safeCodeJson});\n    }\n  } catch (e) {}\n})();\n`;
-  writeFileSync(preloadPath, preloadContent + patch, 'utf8');
+  if (removeLegacyArchive(resources)) say('Removed app.asar.patched, left by an earlier build.');
+  if (ensureApp(resources)) say(`Extracted the app to ${path.join(resources, 'app')}.`);
+  const { appVersion } = patchApp(path.join(resources, 'app'), { page, frame, build });
+  say(`Patched Antigravity ${appVersion}: the themes load with every start.`);
+  say(`Keeper plugin: ${installPlugin(ROOT, { build, version: pkg.version })}`);
+  say('  Antigravity runs it at each start; after an update it puts the themes back.');
 
-  say(`Installed natively into Antigravity (${resDir}).`);
-  say('No background process, no host server, and no startup entry.');
-  say('Done. The themes load permanently whenever Antigravity starts.');
+  try {
+    const results = await evaluateEverywhere(scriptFor({ page, frame }));
+    const applied = results.filter((r) => !r.error).length;
+    say(applied ? `Applied to ${applied} open window(s) and pane(s) now.` : 'Antigravity is open: the themes appear in new windows.');
+  } catch {
+    say('Antigravity is not open: the themes appear when it starts.');
+  }
+  say('Done. Permanent, across restarts and updates, with no background process and no logon entry.');
 }
 
 async function install() {
@@ -206,9 +225,13 @@ async function install() {
 }
 
 async function uninstall() {
+  const plugin = removePlugin();
+  if (plugin) say(`Removed the keeper plugin: ${plugin}`);
   if (await stopBackground()) say('Stopped the background process.');
+  let open = false;
   try {
     const results = await evaluateEverywhere(REMOVE_SCRIPT);
+    open = true;
     say(`Removed the theme from ${results.filter((r) => !r.error).length} open window(s).`);
   } catch {
     say('Antigravity is not running: nothing to remove from its windows.');
@@ -217,19 +240,32 @@ async function uninstall() {
   if (entry) say(`Removed the logon entry: ${entry}`);
   const dir = installDir();
   if (path.basename(dir) === NAME && existsSync(dir)) {
-    rmSync(dir, { recursive: true, force: true });
+    removeTree(dir);
     say(`Deleted ${dir}`);
   }
-  const appDir = path.join(appResourcesDir(), 'app');
+  const resources = appResourcesDir();
+  try {
+    if (restoreArchive(resources)) say("Restored the app's own app.asar.");
+  } catch (err) {
+    say(`Could not restore app.asar now (${err.code || err.message}): close Antigravity and run uninstall again.`);
+  }
+  removeLegacyArchive(resources);
+  const appDir = path.join(resources, 'app');
   if (existsSync(appDir)) {
-    rmSync(appDir, { recursive: true, force: true });
-    say(`Removed native installation at ${appDir}. Restored stock app.asar.`);
+    if (open) {
+      // the running app loads its windows from this folder: leave it, unpatched
+      unpatchApp(appDir);
+      say(`Took the themes out of ${appDir}. Close Antigravity and run uninstall again to delete that copy of the app.`);
+    } else {
+      removeTree(appDir);
+      say(`Removed ${appDir}: Antigravity runs from its own app.asar again.`);
+    }
   }
   say('Done. Antigravity keeps your last theme choice in its own storage; it has no effect without this tool.');
 }
 
 async function on() {
-  const results = await evaluateEverywhere(pageScript(ROOT));
+  const results = await evaluateEverywhere(scriptFor({ page: pageScript(ROOT), frame: frameScript(ROOT) }));
   const ok = results.filter((r) => !r.error).length;
   say(`Applied to ${ok} window(s).${await running() ? '' : ' Without the background process it lasts until a window reloads; "install" makes it permanent.'}`);
 }
@@ -257,17 +293,22 @@ async function theme() {
 }
 
 async function status() {
+  const resources = appResourcesDir();
+  const app = appState(resources);
+  const native = app.stamp && app.extractedVersion === app.appVersion;
+  const keeper = existsSync(path.join(pluginDir(), 'sidecars', 'keeper', 'sidecar.json'));
+  say(`Native:      ${native ? `patched (build ${app.stamp.build}, Antigravity ${app.appVersion})` : app.stamp ? `outdated (made for ${app.extractedVersion}, Antigravity is ${app.appVersion})` : 'no'}`);
+  say(`Keeper:      ${keeper ? pluginDir() : 'no'}`);
   const dir = installDir();
   let installed = null;
   try { installed = JSON.parse(readFileSync(path.join(dir, 'package.json'), 'utf8')).version; } catch { /* not installed */ }
-  say(`Installed:   ${installed ? `${installed} in ${dir}` : 'no'}`);
-  say(`At logon:    ${hasAutostart() ? autostartFile() : 'no'}`);
+  say(`Background:  ${installed ? `${installed} in ${dir}` : 'not installed'}${hasAutostart() ? `, at logon (${autostartFile()})` : ''}`);
   const state = await running();
-  say(`Background:  ${state ? `running (process ${state.pid}, version ${state.version})` : 'not running'}`);
+  if (state) say(`             running (process ${state.pid}, version ${state.version})`);
   try {
     const port = readPort();
-    const results = await evaluateEverywhere(PROBE_SCRIPT, port);
-    say(`Antigravity: running, port ${port}, ${results.length} window(s)`);
+    const results = await evaluateEverywhere(PROBE, port);
+    say(`Antigravity: running, port ${port}, ${results.length} window(s) and pane(s)`);
     for (const r of results) {
       const host = r.value ? JSON.parse(r.value) : null;
       say(`  ${host ? `themed (${host.theme})` : 'not themed'}  ${r.url}`);
@@ -276,10 +317,12 @@ async function status() {
     say(`Antigravity: ${existsSync(portFile()) ? err.message : `not running (no ${portFile()})`}`);
   }
   say();
-  if (installed && hasAutostart() && state) {
-    say('OK: installed and permanent.');
+  if (native && keeper) {
+    say('OK: installed natively, kept across Antigravity updates.');
+  } else if (installed && hasAutostart() && state) {
+    say('OK: installed with the background process.');
   } else {
-    say(`Not permanent. Fix it with: ${NPX} install`);
+    say(`Not permanent. Fix it with: ${NPX} install --native`);
     process.exitCode = 1;
   }
 }
@@ -289,16 +332,17 @@ function help() {
 
 Usage: ${NPX} <command>
 
-  install [--native]        Install the themes permanently.
-                            With --native: installs directly into Antigravity with ZERO background processes or servers.
-                            Default: copies themes to ${installDir()} and keeps them synced.
-  uninstall                 Remove the themes from Antigravity, the logon entry, and native app directory
+  install --native          Install the themes permanently, into Antigravity's own files: no background
+                            process, no logon entry. A small plugin puts them back after an Antigravity update.
+  install                   The older way: copies the themes to ${installDir()} and themes Antigravity
+                            from a background process started at logon.
+  uninstall                 Remove the themes, the plugin, the background process and its logon entry
   start                     Start the background process that themes every window (not permanent)
   stop                      Stop it (open windows keep the theme until they reload)
   on                        Apply the themes to the open windows once (not permanent)
   off                       Stop the background process and remove the themes from the open windows
   theme [key]               List the themes, or switch every window to one
-  status                    Show what is installed and running; exit code 1 if not permanent
+  status                    Show what is installed and running; exit code 1 if it is not permanent
   run [--dev]               Run the background process in this terminal (--dev reloads on file changes)`);
 }
 

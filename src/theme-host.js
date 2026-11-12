@@ -11,13 +11,10 @@ function agyThemeHost(bundle) {
   // Bump when this file's code changes. A same-version host only takes the
   // new bundle; an older one would keep running its old code through
   // update(), so it is disposed and replaced (same task: no flash).
-  const HOST_VERSION = 25;   // also bump when a module it starts (context-card, turn-tokens, loading-/progress-indicator, code-tools) changes: the host starts them once
-  let isChildFrame = false;
-  try {
-    isChildFrame = window !== window.top || location.protocol === 'plugin:';
-  } catch {
-    isChildFrame = true;
-  }
+  const HOST_VERSION = 31;   // also bump when a module it starts (context-card, turn-tokens, loading-/progress-indicator, quota rings, code-tools) changes: the host starts them once
+  // Sidecar frames (plugin://) have their own host, frame-host.js: this one
+  // is the window's
+  if (location.protocol === 'plugin:') return null;
   const existing = window.__agyThemeHost;
   if (existing?.version === HOST_VERSION) return existing.update(bundle);
   existing?.dispose();
@@ -42,14 +39,22 @@ function agyThemeHost(bundle) {
   // Fonts come as bytes and are registered with the FontFace API: no
   // network fetch, no CSP font-src, and no 300 KB data URI in the CSS text.
   const loadedFonts = new Set();
+  const fontBytes = new Map();   // base64 -> ArrayBuffer, decoded once (the frames ask for copies)
+  function fontBuffer(f) {
+    let buffer = fontBytes.get(f.data);
+    if (!buffer) {
+      buffer = Uint8Array.from(atob(f.data), (c) => c.charCodeAt(0)).buffer;
+      fontBytes.set(f.data, buffer);
+    }
+    return buffer;
+  }
   function ensureFonts() {
     for (const f of bundle.fonts?.[current.theme] ?? []) {
       const key = `${f.family}|${f.weight}|${f.stretch}`;
       if (loadedFonts.has(key) || !document.fonts) continue;
       loadedFonts.add(key);
       try {
-        const bytes = Uint8Array.from(atob(f.data), (c) => c.charCodeAt(0));
-        const face = new FontFace(f.family, bytes.buffer, { weight: f.weight, stretch: f.stretch, style: 'normal', display: 'swap' });
+        const face = new FontFace(f.family, fontBuffer(f), { weight: f.weight, stretch: f.stretch, style: 'normal', display: 'swap' });
         document.fonts.add(face);
         face.load().catch(() => {});
       } catch {
@@ -62,9 +67,7 @@ function agyThemeHost(bundle) {
   // which it marks on <body> (theme-light / theme-dark). The themes' token
   // blocks live on :root, so the mode is mirrored there as data-agy-mode.
   // No mark yet (startup) counts as dark, the themes' default.
-  let childMode = null;
   function readMode() {
-    if (isChildFrame && childMode) return childMode;
     const body = document.body;
     if (!body) return 'dark';
     const light = body.classList.contains('theme-light')
@@ -91,65 +94,54 @@ function agyThemeHost(bundle) {
   // window event makes them read the tokens again (the app uses no such event)
   const announceTheme = () => window.dispatchEvent(new Event('theme-change'));
 
-  function getThemeVars(currentTheme, mode) {
-    const vars = {};
-    const root = document.documentElement;
-    if (!root) return vars;
-    const style = getComputedStyle(root);
-    for (let i = 0; i < style.length; i++) {
-      const prop = style[i];
-      if (prop.startsWith('--')) {
-        const val = style.getPropertyValue(prop).trim();
-        if (val) vars[prop] = val;
+  // ---- Sidecar frames --------------------------------------------------------
+  // A sidecar pane (Swarm) is a cross-origin plugin:// iframe with its own
+  // host, frame-host.js. This side tells it the theme, seed and mode: when a
+  // frame asks (it does on load) and to every frame when they change. It also
+  // repeats the app's own "theme-change" message, the tokens the app computes
+  // from this document and gives a sidecar once, on load: after a theme switch
+  // they would be the previous theme's.
+  const APP_TOKENS = '--background --foreground --primary --primary-foreground --secondary --secondary-foreground --muted --muted-foreground --placeholder --sidebar --sidebar-secondary --sidebar-muted --content --card --card-border --border --accent --code-foreground --error --editor-font-family'.split(' ');
+  const currentMode = () => document.documentElement?.getAttribute('data-agy-mode') || 'dark';
+  const themeMessage = () => ({ type: 'agy-theme-change', theme: current.theme, seed: current.seed ?? null, key: current.key, mode: currentMode() });
+  function tokensMessage() {
+    const cs = getComputedStyle(document.documentElement);
+    const cssVariables = {};
+    for (const name of APP_TOKENS) {
+      const value = cs.getPropertyValue(name).trim();
+      if (value) cssVariables[name] = value;
+    }
+    if (!cssVariables['--accent'] && cssVariables['--primary']) cssVariables['--accent'] = cssVariables['--primary'];
+    return { type: 'theme-change', payload: { themeType: currentMode(), cssVariables } };
+  }
+  function syncFrames() {
+    if (!document.documentElement || !current) return;
+    const frames = document.querySelectorAll('iframe[src^="plugin:"]');
+    if (!frames.length) return;
+    const theme = themeMessage(), tokens = tokensMessage();
+    for (const frame of frames) {
+      try {
+        frame.contentWindow?.postMessage(theme, '*');
+        frame.contentWindow?.postMessage(tokens, '*');
+      } catch {
+        // a frame between documents: it asks again when it loads
       }
     }
-    const commonProps = [
-      '--background', '--content', '--foreground', '--primary', '--primary-foreground',
-      '--secondary', '--secondary-foreground', '--muted', '--muted-foreground',
-      '--placeholder', '--border', '--card', '--card-border', '--sidebar', '--sidebar-foreground',
-      '--sidebar-secondary', '--sidebar-muted',
-      '--sw-bg', '--sw-card', '--sw-secondary', '--sw-muted', '--sw-fg', '--sw-fg-2',
-      '--sw-fg-muted', '--sw-fg-faint', '--sw-border', '--sw-card-border',
-      '--sw-primary', '--sw-primary-fg', '--sw-line', '--sw-fill', '--sw-field',
-      '--o2-card', '--o2-border', '--o2-fg', '--o2-fg2', '--o2-muted', '--o2-faint', '--o2-hover'
-    ];
-    for (const name of commonProps) {
-      const val = style.getPropertyValue(name).trim();
-      if (val) vars[name] = val;
-    }
-    return vars;
   }
-
-  function syncFrames() {
-    if (isChildFrame) return;
-    const root = document.documentElement;
-    if (!root || !current) return;
-    const currentMode = root.getAttribute('data-agy-mode') || 'dark';
-    const agyMsg = {
-      type: 'agy-theme-change',
-      theme: current.theme,
-      seed: current.seed,
-      key: current.key,
-      mode: currentMode,
-    };
-    const sidecarMsg = {
-      type: 'theme-change',
-      payload: { cssVariables: getThemeVars(current, currentMode) },
-    };
-    const frames = document.querySelectorAll('iframe, webview');
-    frames.forEach((frame) => {
-      try {
-        const target = frame.contentWindow || frame;
-        target.postMessage(agyMsg, '*');
-        target.postMessage(sidecarMsg, '*');
-      } catch {}
-      try {
-        if (typeof frame.send === 'function') {
-          frame.send('agy-theme-change', agyMsg);
-          frame.send('theme-change', sidecarMsg);
-        }
-      } catch {}
-    });
+  function onFrameMessage(e) {
+    if (e.data?.type !== 'agy-theme-query' || !current) return;
+    const frame = e.source;
+    try {
+      if (!frame || frame === window || frame.parent !== window) return;
+      frame.postMessage(themeMessage(), '*');
+      const fonts = e.data.fonts === true ? bundle.fonts?.[current.theme] : null;
+      if (fonts?.length) {
+        const copies = fonts.map((f) => ({ family: f.family, weight: f.weight, stretch: f.stretch, buffer: fontBuffer(f).slice(0) }));
+        frame.postMessage({ type: 'agy-theme-fonts', theme: current.theme, fonts: copies }, '*', copies.map((f) => f.buffer));
+      }
+    } catch {
+      // the frame went away
+    }
   }
 
   let modeTarget = null;
@@ -221,10 +213,9 @@ function agyThemeHost(bundle) {
     return `#${[r, g, b].map((v) => v.toString(16).padStart(2, '0')).join('')}`;
   }
   function syncTitleBarOverlay() {
-    if (isChildFrame || !document.body || !window.electronNative?.setTitleBarOverlay) return;
+    if (!document.body || !window.electronNative?.setTitleBarOverlay) return;
     try {
-      const color = current?.theme === 'md3e' ? cssHex('--md-sys-color-surface') : cssHex('--sidebar');
-      window.electronNative.setTitleBarOverlay({ color, symbolColor: cssHex('--foreground') });
+      window.electronNative.setTitleBarOverlay({ color: cssHex('--sidebar'), symbolColor: cssHex('--foreground') });
     } catch {
       // older shells without the overlay API
     }
@@ -251,7 +242,6 @@ function agyThemeHost(bundle) {
   let appMenu = null, appTrigger = null;
 
   function mount() {
-    if (isChildFrame) return;
     if (hostEl || !document.body) return;
     hostEl = document.createElement('div');
     hostEl.id = 'agy-theme-switcher';
@@ -269,7 +259,9 @@ function agyThemeHost(bundle) {
           display: flex; align-items: center; padding: 0 8px; border: 0; border-radius: 6px;
           background: transparent; color: var(--muted-foreground, #999); font: inherit; cursor: default;
         }
-        .trigger:hover, .trigger[aria-expanded="true"] { background: var(--secondary, #333); color: var(--foreground, #eee); }
+        /* hover and open: a state layer of the text color, so it shows on any
+           theme's surface (Nordic's --secondary is its card color) */
+        .trigger:hover, .trigger[aria-expanded="true"] { background: color-mix(in srgb, var(--foreground, #eee) 10%, transparent); color: var(--foreground, #eee); }
         .menu {
           position: absolute; top: calc(100% + 6px); left: 0; min-width: 230px; padding: 6px;
           border: 1px solid var(--border, #333); border-radius: 12px;
@@ -282,7 +274,7 @@ function agyThemeHost(bundle) {
           border-radius: 8px; font: inherit; color: inherit; cursor: default; outline: none;
         }
         [role="menuitemradio"]:hover, [role="menuitemradio"]:focus-visible,
-        .menu-sub-trigger:hover, .menu-sub-wrapper:hover .menu-sub-trigger { background: var(--secondary, #333); }
+        .menu-sub-trigger:hover, .menu-sub-wrapper:hover .menu-sub-trigger { background: color-mix(in srgb, var(--foreground, #eee) 10%, transparent); }
         .swatch { width: 12px; height: 12px; border-radius: 999px; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.2); }
         .name { flex: 1; }
         .check { visibility: hidden; }
@@ -577,14 +569,12 @@ function agyThemeHost(bundle) {
     const forced = force === true;
     if (!appMenu || (!forced && appMenu.open)) return;
     if (appMenuBuilt && !forced) {
-      window.__buildAppMenuHitCache = (window.__buildAppMenuHitCache || 0) + 1;
       for (const item of appMenu.querySelectorAll('md-menu-item[value^="theme:"]')) {
         const val = item.getAttribute('value') || '';
         item.selected = (val === `theme:${current?.key}`);
       }
       return;
     }
-    window.__buildAppMenuFullBuild = (window.__buildAppMenuFullBuild || 0) + 1;
     appMenus = readAppMenus();
     if (!appMenus.length && !forced) return;
     const items = appMenus.map((m, i) => {
@@ -754,7 +744,7 @@ function agyThemeHost(bundle) {
       }
       const clip = document.createElement('div');
       clip.style.cssText = `position:absolute;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;border-radius:${radius};overflow:hidden;`;
-      const endR = Math.hypot(r.width, r.height) / 2 + 10;
+      const endR = Math.hypot(r.width, r.height) / 2 + 16;
       const startScale = (Math.max(r.width, r.height) * 0.3) / endR;
       const cx = r.width / 2, cy = r.height / 2;
       const ink = document.createElement('div');
@@ -776,6 +766,21 @@ function agyThemeHost(bundle) {
       };
       if (released) fadeOut();
       else onRelease = fadeOut;
+      // The target may morph while the ripple plays (corners closing on
+      // press, a selection springing round): the clip follows its box and
+      // corners each frame until the ripple is gone, so the ink never shows
+      // outside the shape.
+      const follow = () => {
+        if (!clip.isConnected || !target.isConnected) return;
+        const b = target.getBoundingClientRect();
+        clip.style.left = b.left + 'px';
+        clip.style.top = b.top + 'px';
+        clip.style.width = b.width + 'px';
+        clip.style.height = b.height + 'px';
+        clip.style.borderRadius = getComputedStyle(target).borderRadius;
+        requestAnimationFrame(follow);
+      };
+      requestAnimationFrame(follow);
     });
   }
 
@@ -846,7 +851,6 @@ function agyThemeHost(bundle) {
     select(keys[(keys.indexOf(current.key) + 1) % keys.length]);
   }
   function onKeyDown(e) {
-    if (isChildFrame) return;
     if (e.ctrlKey && e.shiftKey && !e.altKey && e.key === 'F12') {
       cycleTheme();
       e.preventDefault();
@@ -859,63 +863,20 @@ function agyThemeHost(bundle) {
   window.addEventListener('focus', syncTitleBarOverlay);
   document.fonts?.addEventListener('loadingdone', position);
 
-  // Cross-frame theme sync (parent and child frames)
-  function onWindowMessage(e) {
-    if (!e || !e.data) return;
-    if (!isChildFrame && e.data.type === 'agy-theme-query') {
-      const root = document.documentElement;
-      const currentMode = root?.getAttribute('data-agy-mode') || 'dark';
-      try {
-        e.source?.postMessage({
-          type: 'agy-theme-change',
-          theme: current?.theme,
-          seed: current?.seed,
-          key: current?.key,
-          mode: currentMode,
-        }, '*');
-      } catch {}
-      try {
-        e.source?.postMessage({
-          type: 'theme-change',
-          payload: { cssVariables: getThemeVars(current, currentMode) },
-        }, '*');
-      } catch {}
-    } else if (isChildFrame && e.data.type === 'agy-theme-change') {
-      const d = e.data;
-      if (d.mode) {
-        childMode = d.mode;
-        document.documentElement?.setAttribute('data-agy-mode', d.mode);
-      }
-      if (d.key && options.has(d.key)) {
-        select(d.key);
-      } else if (d.theme) {
-        const match = [...options.values()].find(
-          (o) => o.theme === d.theme && (d.seed ? o.seed === d.seed : !o.seed)
-        );
-        if (match) select(match.key);
-      }
-    } else if (isChildFrame && e.data.type === 'theme-change' && e.data.payload?.cssVariables) {
-      const vars = e.data.payload.cssVariables;
-      const root = document.documentElement;
-      if (root && typeof vars === 'object') {
-        for (const [k, v] of Object.entries(vars)) {
-          if (k.startsWith('--')) root.style.setProperty(k, v);
-        }
-      }
-    }
-  }
-  window.addEventListener('message', onWindowMessage);
+  window.addEventListener('message', onFrameMessage);
 
   // Start the Overview panel's Context card; every theme gets it
-  const contextCard = !isChildFrame && typeof agyContextCard === 'function' ? agyContextCard() : null;
+  const contextCard = typeof agyContextCard === 'function' ? agyContextCard() : null;
   // ...and the token line under each finished turn
-  const turnTokens = !isChildFrame && typeof agyTurnTokens === 'function' ? agyTurnTokens() : null;
+  const turnTokens = typeof agyTurnTokens === 'function' ? agyTurnTokens() : null;
   // ...and, in MD3E, the M3 loading indicator in the agent's "Working" row
-  const loadingIndicator = !isChildFrame && typeof agyLoadingIndicator === 'function' ? agyLoadingIndicator() : null;
+  const loadingIndicator = typeof agyLoadingIndicator === 'function' ? agyLoadingIndicator() : null;
   // ...and wavy progress bars on running background work
-  const progressIndicators = !isChildFrame && typeof agyProgressIndicators === 'function' ? agyProgressIndicators() : null;
+  const progressIndicators = typeof agyProgressIndicators === 'function' ? agyProgressIndicators() : null;
+  // ...and the M3 Expressive gap in the usage rings
+  const quotaRings = typeof agyQuotaRings === 'function' ? agyQuotaRings() : null;
   // ...and Wrap lines / Line numbers in every code block's header
-  const codeTools = !isChildFrame && typeof agyCodeTools === 'function' ? agyCodeTools() : null;
+  const codeTools = typeof agyCodeTools === 'function' ? agyCodeTools() : null;
 
   function dispose() {
     window.removeEventListener('pointerdown', onPointerDown, true);
@@ -923,7 +884,7 @@ function agyThemeHost(bundle) {
     window.removeEventListener('keydown', onKeyDown, true);
     window.removeEventListener('resize', position);
     window.removeEventListener('focus', syncTitleBarOverlay);
-    window.removeEventListener('message', onWindowMessage);
+    window.removeEventListener('message', onFrameMessage);
     document.fonts?.removeEventListener('loadingdone', position);
     hostEl?.remove();
     document.documentElement?.removeAttribute('data-agy-appmenu');
@@ -932,6 +893,7 @@ function agyThemeHost(bundle) {
     turnTokens?.dispose();
     loadingIndicator?.dispose();
     progressIndicators?.dispose();
+    quotaRings?.dispose();
     codeTools?.dispose();
     document.querySelectorAll('[data-agy-ghost]').forEach((g) => g.remove());
     document.getElementById('agy-theme-css')?.remove();
@@ -942,6 +904,7 @@ function agyThemeHost(bundle) {
     syncTitleBarOverlay();
     delete window.__agyThemeHost;
     delete window.agyTheme;
+    delete window.__agyPageScript;   // the page script may run here again
   }
 
   const api = {
@@ -956,9 +919,6 @@ function agyThemeHost(bundle) {
   window.agyTheme = api;
 
   update(bundle);
-  if (isChildFrame) {
-    try { window.parent?.postMessage({ type: 'agy-theme-query' }, '*'); } catch {}
-  }
   if (!document.documentElement) {
     new MutationObserver((_, mo) => {
       if (document.documentElement) { mo.disconnect(); apply(); }
